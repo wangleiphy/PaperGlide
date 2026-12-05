@@ -22,18 +22,30 @@ final class ReaderTests: XCTestCase {
         XCTAssertTrue(second.exists)
         second.tap()
         let trash = app.buttons["Delete PDF"]
+        func confirmDeletion(_ number: Int) {
+            trash.tap()
+            app.alerts["Delete Paper \(number).pdf?"].buttons["Delete"].tap()
+        }
         trash.tap()
-        let readerPrompt = app.alerts["Delete Paper 2.pdf?"]
-        readerPrompt.buttons["Cancel"].tap()
+        app.alerts["Delete Paper 2.pdf?"].buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Paper 2"].exists)
-        trash.tap()
-        readerPrompt.buttons["Delete"].tap()
+        confirmDeletion(2)
+        XCTAssertTrue(app.navigationBars["Paper 3"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons["Papers"].tap()
         XCTAssertTrue(app.buttons["Choose folder"].waitForExistence(timeout: 10))
         app.tables.firstMatch.swipeDown()
         XCTAssertTrue(rows.containing(.staticText, identifier: "Paper 3").firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(first.exists)
         XCTAssertFalse(second.exists)
         XCTAssertEqual(rows.count, 3)
+        rows.containing(.staticText, identifier: "Paper 4").firstMatch.tap()
+        confirmDeletion(4)
+        XCTAssertTrue(app.navigationBars["Paper 5"].waitForExistence(timeout: 10))
+        confirmDeletion(5)
+        XCTAssertTrue(app.navigationBars["Paper 3"].waitForExistence(timeout: 10))
+        confirmDeletion(3)
+        XCTAssertTrue(app.buttons["Choose folder"].waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.count, 0)
     }
 
     func testGesturesAndPersistentTag() throws {

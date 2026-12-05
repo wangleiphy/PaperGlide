@@ -59,7 +59,7 @@ Use PaperGlide on the iPad to mark papers you want more of. Paper Recommender ru
 - Tap a filename. Scroll up or down to read. Swipe left for the next paper, or right for the previous one. The swipe order follows the visible library list, including its current sort order, filename search, and red-tag filter.
 - Pinch to zoom. While zoomed in, drag across the middle to pan a figure. Start a horizontal swipe within about a finger’s width of the left or right edge to change papers.
 - Tap the outline tag to mark the current PDF. It turns red. Tap again to remove it. In the library, tap the tag button to show your red-tagged papers. A tagging change takes effect immediately. An open reading sequence keeps its order until you return to the library.
-- Swipe left on a paper in the library and tap **Delete**, or tap the trash button in the reader. Confirm the filename to delete the PDF from its folder. Deleting from a shared folder affects everyone with access. After deleting in the reader, you return to the library.
+- In the reader, tap the trash button and check the filename. Tap **Cancel** to keep reading or **Delete** to remove the PDF and open the next paper. Deleting the last paper in the list opens the previous one. When the reading list is empty, you return to the library. In the library, swipe left, tap **Delete**, and confirm the filename. Deleting from a shared folder affects everyone with access.
 - Return to a paper to resume at its saved page, position and zoom. Pull down in the library to refresh after someone adds or renames PDFs.
 
 ## Mark a PDF with Apple Pencil

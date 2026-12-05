@@ -3,7 +3,7 @@ import PDFKit
 
 final class ReaderController: UIViewController, UIGestureRecognizerDelegate {
     let folder: Folder
-    let papers: [PaperEntry]
+    private(set) var papers: [PaperEntry]
     var didChangeTags: (() -> Void)?
     var didDeletePDF: ((String) -> Void)?
     private var deleting = false
@@ -110,11 +110,14 @@ final class ReaderController: UIViewController, UIGestureRecognizerDelegate {
             let pane = PaperPane(frame: canvas.bounds)
             canvas.addSubview(pane)
             panes[i] = pane
-            pane.onRetry = { [weak self] in self?.load(i) }
+            pane.onRetry = { [weak self, weak pane] in
+                guard let self, let pane, let slot = self.panes.first(where: { $0.value === pane })?.key else { return }
+                self.load(slot)
+            }
             pane.onReady = { [weak self, weak pane] in
                 guard let self, let pane else { return }
                 pane.scrollView?.panGestureRecognizer.require(toFail: self.pan)
-                if self.index == i { self.updateControls() }
+                if self.panes[self.index] === pane { self.updateControls() }
             }
             load(i)
         }
@@ -147,29 +150,54 @@ final class ReaderController: UIViewController, UIGestureRecognizerDelegate {
         guard !deleting, !settling, afterSave == nil else { return }
         let name = papers[index].name
         confirmPDFDeletion(name) { [weak self] in
+            guard let self, self.papers[self.index].name == name else { return }
+            self.deleteConfirmedPaper(name)
+        }
+    }
+
+    private func deleteConfirmedPaper(_ name: String) {
+        leaveAfterSaving { [weak self] in
             guard let self else { return }
-            self.leaveAfterSaving {
-                self.deleting = true
-                self.drawing?.isEnabled = false
-                self.navigationItem.leftBarButtonItem?.isEnabled = false
-                self.updateControls()
-                self.folder.deletePDF(name) { result in
-                    switch result {
-                    case .success:
-                        self.libraryNeedsRefresh = false
-                        self.didDeletePDF?(name)
-                        self.navigationController?.popViewController(animated: true)
-                    case .failure(let error):
-                        self.deleting = false
-                        self.drawing?.isEnabled = true
-                        self.navigationItem.leftBarButtonItem?.isEnabled = true
-                        self.updateControls()
-                        self.showDeletionError(name, error: error)
-                    }
+            self.deleting = true
+            self.navigationItem.leftBarButtonItem?.isEnabled = false
+            self.updateControls()
+            self.folder.deletePDF(name) { result in
+                self.navigationItem.leftBarButtonItem?.isEnabled = true
+                switch result {
+                case .success:
+                    self.finishDeletion(name)
+                case .failure(let error):
+                    self.deleting = false
+                    self.drawing?.isEnabled = true
+                    self.updateControls()
+                    self.showDeletionError(name, error: error)
                 }
             }
         }
     }
+
+    private func finishDeletion(_ name: String) {
+        libraryNeedsRefresh = false
+        didDeletePDF?(name)
+        detachInk()
+        let removed = panes.removeValue(forKey: index)
+        removed?.cancel()
+        removed?.removeFromSuperview()
+        guard papers.count > 1 else {
+            navigationController?.popViewController(animated: true)
+            return
+        }
+
+        papers.remove(at: index)
+        // Only the immediate neighbors are cached. Keep the next PDF in view as its index shifts.
+        if let next = panes.removeValue(forKey: index + 1) {
+            panes[index] = next
+        }
+        index = min(index, papers.count - 1)
+        deleting = false
+        updateWindow()
+    }
+
     @objc private func toggleTag() {
         let name = papers[index].name
         guard tagging.insert(name).inserted else { return }
