@@ -78,7 +78,7 @@ PaperGlide writes the Red tag to Finder metadata on the PDF. Pull down to refres
 
 ## Continue development
 
-The current version is PaperGlide 1.2 build 10. Open the Xcode project, select the **PaperGlide** scheme and an iPad simulator, and press **⌘R**. The app uses UIKit and PDFKit and has no third-party dependencies. Build 10 was compiled with Xcode 27.2.
+The current version is PaperGlide 1.2 (build 11). Open the Xcode project, select the **PaperGlide** scheme and an iPad simulator, and press **⌘R**. The app uses UIKit and PDFKit and has no third-party dependencies. The [App Store listing](docs/app-store/) includes the product description, screenshot sizes, and reviewer instructions for PaperGlide PDF Reader.
 
 | File | Responsibility |
 | --- | --- |
