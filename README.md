@@ -57,6 +57,7 @@ Use PaperGlide on the iPad to mark papers you want more of. Paper Recommender ru
 - Tap **Choose Folder** and select your shared papers folder in iCloud Drive. PaperGlide remembers that folder. For a nested collection, choose the subfolder you want to read.
 - Type any part of a filename into **Search by filename**. Matching ignores capitalization. Papers appear newest creation date first by default. PaperGlide remembers any order you choose afterward. Use the **up/down arrows** in the library toolbar to sort by filename, creation date, or modification date. Either date can be sorted newest or oldest first.
 - Tap a filename. Scroll up or down to read. Swipe left for the next paper, or right for the previous one. The swipe order follows the visible library list, including its current sort order, filename search, and red-tag filter.
+- Tap the list icon at the top left of the reader to jump to a PDF. Type part of its filename or scroll the list, then tap the paper. Colored dots after the filename show its Finder tags in both lists. A tag named **Red** displays a red dot even when the file provider stores a gray color code for it. VoiceOver reads each tag name. The checkmark identifies the open PDF. Choosing a paper outside the current filter restores the full folder’s swipe order. The folder button in the menu returns to the library.
 - Pinch to zoom. While zoomed in, drag across the middle to pan a figure. Start a horizontal swipe within about a finger’s width of the left or right edge to change papers.
 - Tap the outline tag to mark the current PDF. It turns red. Tap again to remove it. In the library, tap the tag button to show your red-tagged papers. A tagging change takes effect immediately. An open reading sequence keeps its order until you return to the library.
 - In the reader, tap the trash button and check the filename. Tap **Cancel** to keep reading or **Delete** to remove the PDF and open the next paper. Deleting the last paper in the list opens the previous one. When the reading list is empty, you return to the library. In the library, swipe left, tap **Delete**, and confirm the filename. Deleting from a shared folder affects everyone with access.
@@ -78,7 +79,7 @@ PaperGlide writes the Red tag to Finder metadata on the PDF. Pull down to refres
 
 ## Continue development
 
-The current version is PaperGlide 1.2 (build 11). Open the Xcode project, select the **PaperGlide** scheme and an iPad simulator, and press **⌘R**. The app uses UIKit and PDFKit and has no third-party dependencies. The [App Store listing](docs/app-store/) includes the product description, screenshot sizes, and reviewer instructions for PaperGlide PDF Reader.
+The development version is PaperGlide 1.3 (build 12). Open the Xcode project, select the **PaperGlide** scheme and an iPad simulator, and press **⌘R**. The app uses UIKit and PDFKit and has no third-party dependencies. The [App Store listing](docs/app-store/) includes the product description, screenshot sizes, and reviewer instructions for PaperGlide PDF Reader.
 
 | File | Responsibility |
 | --- | --- |

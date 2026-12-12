@@ -27,6 +27,10 @@ enum DemoPapers {
                     }
                 }
             }
+            if ProcessInfo.processInfo.arguments.contains("-tag-fixture") {
+                if number == 4 { try FinderTags.write(["Red\n1"], to: file) }
+                if number == 5 { try FinderTags.write(["Gray\n1", "To read\n4"], to: file) }
+            }
         }
         return Folder(root)
     }

@@ -14,6 +14,26 @@ struct PaperEntry {
     let name: String
     let modified: Date?
     let created: Date?
+
+    @MainActor
+    static func filter(_ entries: [Self], filename: String, redTags: [String: [String]]? = nil,
+                       update: @escaping @MainActor ([Self]) -> Void) -> Task<Void, Never>? {
+        guard !entries.isEmpty, !filename.isEmpty || redTags != nil else {
+            update(entries)
+            return nil
+        }
+        return Task.detached(priority: .userInitiated) {
+            guard let matches = try? entries.filter({ entry in
+                try Task.checkCancellation()
+                return (redTags.map { $0[entry.name]?.contains(where: FinderTags.isRed) == true } ?? true)
+                    && (filename.isEmpty || entry.name.localizedCaseInsensitiveContains(filename))
+            }) else { return }
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
+                update(matches)
+            }
+        }
+    }
 }
 
 enum PaperOrder: String, CaseIterable {
@@ -88,29 +108,30 @@ enum FinderTags {
 
     static func isRed(_ tag: String) -> Bool {
         // Some providers normalize the color suffix when the file syncs.
-        tag.split(separator: "\n", maxSplits: 1).first == "Red"
+        tag.prefix(while: { $0 != "\n" }).lowercased() == "red"
     }
 
-    static func setRed(_ enabled: Bool, at url: URL) throws {
+    static func setRed(_ enabled: Bool, at url: URL) throws -> [String] {
         var error: NSError?
-        var result: Result<Void, Error>?
+        var result: Result<[String], Error>?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .contentIndependentMetadataOnly, error: &error) { live in
             result = Result {
                 var tags = try read(live)
                 if enabled {
-                    guard !tags.contains(where: isRed) else { return }
+                    guard !tags.contains(where: isRed) else { return tags }
                     tags.append(red)
                 } else {
-                    guard tags.contains(where: isRed) else { return }
+                    guard tags.contains(where: isRed) else { return tags }
                     tags.removeAll(where: isRed)
                 }
                 try write(tags, to: live)
                 guard try read(live) == tags else { throw CocoaError(.fileWriteUnknown) }
+                return tags
             }
         }
         if let error { throw error }
         guard let result else { throw CocoaError(.fileWriteUnknown) }
-        try result.get()
+        return try result.get()
     }
 }
 
@@ -120,7 +141,9 @@ final class Folder {
     private let key: String
     private let defaults = UserDefaults.standard
     static let metadataQueue = DispatchQueue(label: "PaperGlide.file-metadata", qos: .userInitiated)
-    var tags = Set<String>() // Published and read on the main thread.
+    var tagsByFilename = [String: [String]]() // Published and read on the main thread.
+
+    func isRed(_ name: String) -> Bool { tagsByFilename[name]?.contains(where: FinderTags.isRed) == true }
 
     init(_ url: URL) {
         self.url = url
@@ -145,26 +168,27 @@ final class Folder {
         return folder
     }
 
-    func loadLibrary() throws -> (papers: [PaperEntry], red: Set<String>, pending: Int) {
+    func loadLibrary() throws -> (papers: [PaperEntry], tags: [String: [String]], pending: Int) {
         let papers = try papers()
         let legacyKey = key + ".red"
         var legacy = Set(defaults.stringArray(forKey: legacyKey) ?? [])
-        var red = Set<String>()
+        var tags = [String: [String]]()
         var pending = 0
         for entry in papers {
             let file = url.appendingPathComponent(entry.name)
             if legacy.contains(entry.name) {
                 do {
-                    try FinderTags.setRed(true, at: file)
+                    tags[entry.name] = try FinderTags.setRed(true, at: file)
                     legacy.remove(entry.name)
-                    red.insert(entry.name)
+                    continue
                 } catch { pending += 1 }
-            } else if (try? FinderTags.read(file).contains(where: FinderTags.isRed)) == true {
-                red.insert(entry.name)
+            }
+            if let values = try? FinderTags.read(file), !values.isEmpty {
+                tags[entry.name] = values
             }
         }
         if defaults.object(forKey: legacyKey) != nil { defaults.set(legacy.sorted(), forKey: legacyKey) }
-        return (papers, red, pending)
+        return (papers, tags, pending)
     }
 
     func position(_ name: String) -> ReadingPosition? {
@@ -181,7 +205,7 @@ final class Folder {
         Self.metadataQueue.async {
             let result = Result { try self.trashPDF(name) }
             DispatchQueue.main.async {
-                if case .success = result { self.tags.remove(name) }
+                if case .success = result { self.tagsByFilename.removeValue(forKey: name) }
                 completion(result)
             }
         }

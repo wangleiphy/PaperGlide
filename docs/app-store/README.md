@@ -9,7 +9,7 @@
 | Subtitle | Swipe between PDF papers |
 | Primary category | Productivity |
 | Primary language | English (U.S.) |
-| Version and build | 1.2 (11) |
+| Version and build | 1.3 (13) |
 | Bundle ID | app.personal.q2jg95mdwy.PaperGlide |
 | SKU | PaperGlide-iPad |
 | Planned price | US$4.99, one-time purchase, US base storefront |
@@ -18,6 +18,10 @@
 | Customer support | wangleiphy@gmail.com |
 | Keywords | reader,research,annotation,handwriting,study,ink,folder,library,articles,markup,offline |
 | App privacy response for the app as implemented | Data Not Collected |
+
+## What's new in 1.3
+
+Tap the list button in the reader to jump to another PDF without returning to the library. Search by any part of a filename. Colored dots beside filenames show Finder tags in the library and jump list, and VoiceOver reads each tag name.
 
 ## Description
 
@@ -43,4 +47,4 @@ The prepared 13-inch screenshots are 2048 × 2732 pixels. The 11-inch screenshot
 
 The review attachment contains two original sample PDFs, “Interference from two sources” and “Resonance in a string.”
 
-On December 11, 2026, Xcode uploaded version 1.2 (build 11) to App Store Connect. The release was awaiting submission for review at that point. The selected release option was manual.
+Version 1.3 uses automatic release after App Review approval.

@@ -1,6 +1,57 @@
 import XCTest
 
 final class ReaderTests: XCTestCase {
+    // Inspect the rendered row because VoiceOver reports the name even when the dot is gray.
+    private func containsRedPixels(_ row: XCUIElement) throws -> Bool {
+        let image = try XCTUnwrap(row.screenshot().image.cgImage)
+        let width = image.width, height = image.height
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                             bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        return stride(from: 0, to: width * height * 4, by: 4).contains { offset in
+            bytes[offset] > 180 && bytes[offset + 1] < 130 && bytes[offset + 2] < 140
+        }
+    }
+
+    func testJumpByFilenameFromFilteredLibrary() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PAPERGLIDE_TEST_RUN"] = UUID().uuidString
+        app.launchArguments = ["-fixture-papers", "-tag-fixture", "-librarySortOrder", "Filename"]
+        app.launch()
+        let librarySearch = app.searchFields["Filename search"]
+        XCTAssertTrue(librarySearch.waitForExistence(timeout: 10))
+        let legacyRed = app.tables.cells["Paper 4.pdf"]
+        XCTAssertTrue(legacyRed.waitForExistence(timeout: 5))
+        XCTAssertTrue(try containsRedPixels(legacyRed))
+        XCTAssertFalse(try containsRedPixels(app.tables.cells["Paper 5.pdf"]))
+        librarySearch.tap()
+        librarySearch.typeText("Paper 1")
+        app.cells.containing(.staticText, identifier: "Paper 1").firstMatch.tap()
+        app.buttons["Jump to PDF"].tap()
+        let table = app.tables["PDF jump list"]
+        XCTAssertTrue(table.waitForExistence(timeout: 5))
+        XCTAssertEqual(table.cells.count, 5)
+        XCTAssertTrue(try containsRedPixels(table.cells["Paper 4.pdf"]))
+        XCTAssertFalse(try containsRedPixels(table.cells["Paper 5.pdf"]))
+        let search = app.searchFields["Jump filename search"]
+        search.tap()
+        search.typeText("PeR 5.PdF")
+        let fifth = table.cells["Paper 5.pdf"]
+        XCTAssertTrue(fifth.waitForExistence(timeout: 5))
+        XCTAssertEqual(table.cells.count, 1)
+        XCTAssertEqual(fifth.value as? String, "Tags: Gray, To read")
+        XCTAssertEqual(fifth.label, "Paper 5")
+        fifth.tap()
+        XCTAssertTrue(app.navigationBars["Paper 5"].waitForExistence(timeout: 5))
+        app.buttons["Jump to PDF"].tap()
+        XCTAssertTrue(table.waitForExistence(timeout: 5))
+        XCTAssertEqual(table.cells.count, 5)
+        app.buttons["Open library"].tap()
+        XCTAssertTrue(librarySearch.waitForExistence(timeout: 5))
+    }
+
     func testDeleteFromListAndReader() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAPERGLIDE_TEST_RUN"] = UUID().uuidString
@@ -31,7 +82,8 @@ final class ReaderTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Paper 2"].exists)
         confirmDeletion(2)
         XCTAssertTrue(app.navigationBars["Paper 3"].waitForExistence(timeout: 10))
-        app.navigationBars.buttons["Papers"].tap()
+        app.buttons["Jump to PDF"].tap()
+        app.buttons["Open library"].tap()
         XCTAssertTrue(app.buttons["Choose folder"].waitForExistence(timeout: 10))
         app.tables.firstMatch.swipeDown()
         XCTAssertTrue(rows.containing(.staticText, identifier: "Paper 3").firstMatch.waitForExistence(timeout: 5))
@@ -52,7 +104,7 @@ final class ReaderTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-fixture-papers", "-librarySortOrder", "Filename"]
         app.launch()
-        let paper = app.cells.containing(.staticText, identifier: "Paper 2").firstMatch
+        let paper = app.cells["Paper 2.pdf"]
         XCTAssertTrue(paper.waitForExistence(timeout: 20))
         paper.tap()
         let remove = app.buttons["Remove red tag"]
@@ -81,7 +133,8 @@ final class ReaderTests: XCTestCase {
         XCTAssertFalse(app.cells.containing(.staticText, identifier: "Paper 3").firstMatch.exists)
         paper.tap()
         remove.tap()
-        app.navigationBars.buttons["Papers"].tap()
+        app.buttons["Jump to PDF"].tap()
+        app.buttons["Open library"].tap()
         XCTAssertTrue(app.buttons["Show all papers"].waitForExistence(timeout: 5))
         XCTAssertFalse(paper.exists)
         app.buttons["Show all papers"].tap()
@@ -105,7 +158,8 @@ final class ReaderTests: XCTestCase {
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.55))
         middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -320, dy: 0)))
         XCTAssertTrue(app.navigationBars["Paper 4"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons["Papers"].tap()
+        app.buttons["Jump to PDF"].tap()
+        app.buttons["Open library"].tap()
         sort.tap()
         app.buttons["Date modified · oldest first"].tap()
         XCTAssertTrue(rows.element(boundBy: 0).staticTexts["Paper 1"].waitForExistence(timeout: 5))
@@ -155,7 +209,8 @@ final class ReaderTests: XCTestCase {
         zoomed.name = "Fine ink at reading zoom"
         zoomed.lifetime = .keepAlways
         add(zoomed)
-        app.navigationBars.buttons["Papers"].tap()
+        app.buttons["Jump to PDF"].tap()
+        app.buttons["Open library"].tap()
         XCTAssertTrue(app.tables.firstMatch.waitForExistence(timeout: 10))
         app.terminate()
         app.launch()

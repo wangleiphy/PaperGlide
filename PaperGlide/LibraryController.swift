@@ -147,7 +147,7 @@ final class LibraryController: UITableViewController, UIDocumentPickerDelegate, 
                 self.refreshControl?.endRefreshing()
                 switch result {
                 case .success(let library):
-                    folder.tags = library.red
+                    folder.tagsByFilename = library.tags
                     self.papers = library.papers
                     if library.pending > 0 {
                         let note = UILabel()
@@ -200,22 +200,9 @@ final class LibraryController: UITableViewController, UIDocumentPickerDelegate, 
     private func applyFilter() {
         let query = search.searchBar.text ?? ""
         filtering?.cancel()
-        guard !orderedPapers.isEmpty, redOnly || !query.isEmpty else {
-            visible = orderedPapers
-            reloadResults()
-            return
-        }
-        let tags = redOnly ? folder?.tags : nil
-        filtering = Task.detached(priority: .userInitiated) { [weak self, orderedPapers] in
-            guard let matches = try? orderedPapers.filter({ entry in
-                try Task.checkCancellation()
-                return (tags?.contains(entry.name) ?? true) && (query.isEmpty || entry.name.localizedCaseInsensitiveContains(query))
-            }) else { return }
-            await MainActor.run { [weak self] in
-                guard !Task.isCancelled, let self else { return }
-                self.visible = matches
-                self.reloadResults()
-            }
+        filtering = PaperEntry.filter(orderedPapers, filename: query, redTags: redOnly ? folder?.tagsByFilename : nil) { [weak self] matches in
+            self?.visible = matches
+            self?.reloadResults()
         }
     }
 
@@ -239,17 +226,15 @@ final class LibraryController: UITableViewController, UIDocumentPickerDelegate, 
         let cell = tableView.dequeueReusableCell(withIdentifier: "paper", for: indexPath)
         let entry = visible[indexPath.row]
         let name = entry.name
-        let tagged = folder?.tags.contains(name) == true
+        let tags = folder?.tagsByFilename[name] ?? []
         var content = cell.defaultContentConfiguration()
-        content.text = (name as NSString).deletingPathExtension
         if let date = order.date(for: entry) {
             content.secondaryText = date.formatted(date: .abbreviated, time: .shortened)
             content.secondaryTextProperties.color = .secondaryLabel
         }
-        content.image = UIImage(systemName: tagged ? "tag.fill" : "doc.text")
-        content.imageProperties.tintColor = tagged ? .systemRed : .secondaryLabel
-        cell.contentConfiguration = content
-        cell.accessibilityValue = tagged ? "Red tagged" : nil
+        content.image = UIImage(systemName: "doc.text")
+        content.imageProperties.tintColor = .secondaryLabel
+        cell.configurePaperRow(content, filename: name, tags: tags)
         cell.accessoryType = .disclosureIndicator
         return cell
     }
@@ -292,6 +277,7 @@ final class LibraryController: UITableViewController, UIDocumentPickerDelegate, 
         guard let folder else { return }
         guard !deleting.contains(folder.url.appendingPathComponent(visible[indexPath.row].name)) else { return }
         let reader = ReaderController(folder: folder, papers: visible, index: indexPath.row)
+        reader.folderPapers = { [weak self] in self?.orderedPapers ?? [] }
         reader.didChangeTags = { [weak self] in self?.applyFilter() }
         reader.didDeletePDF = { [weak self] name in self?.removeDeletedPDF(name) }
         reader.didSavePDF = { [weak self] in self?.refresh() }

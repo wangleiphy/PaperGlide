@@ -4,6 +4,7 @@ import PDFKit
 final class ReaderController: UIViewController, UIGestureRecognizerDelegate {
     let folder: Folder
     private(set) var papers: [PaperEntry]
+    var folderPapers: (() -> [PaperEntry])?
     var didChangeTags: (() -> Void)?
     var didDeletePDF: ((String) -> Void)?
     private var deleting = false
@@ -66,7 +67,9 @@ final class ReaderController: UIViewController, UIGestureRecognizerDelegate {
         pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue), NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
         canvas.addGestureRecognizer(pan)
         navigationItem.hidesBackButton = true
-        navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Papers", style: .plain, target: self, action: #selector(returnToLibrary))
+        let menu = UIBarButtonItem(image: UIImage(systemName: "list.bullet"), style: .plain, target: self, action: #selector(showPaperMenu))
+        menu.accessibilityLabel = "Jump to PDF"
+        navigationItem.leftBarButtonItem = menu
         nibButton.accessibilityLabel = "Pencil"
         nibButton.accessibilityHint = "Touch and hold for pen width and finger drawing."
         undoInkButton.accessibilityLabel = "Undo last stroke"
@@ -139,12 +142,65 @@ final class ReaderController: UIViewController, UIGestureRecognizerDelegate {
             attachInk(to: pane)
         }
         refreshInkButtons()
-        let tagged = folder.tags.contains(papers[index].name)
+        let tagged = folder.isRed(papers[index].name)
         tag.image = UIImage(systemName: tagged ? "tag.fill" : "tag")
         tag.tintColor = tagged ? .systemRed : .secondaryLabel
         tag.accessibilityLabel = tagged ? "Remove red tag" : "Add red tag"
         trash.isEnabled = !deleting && !settling && afterSave == nil
         tag.isEnabled = !deleting && !settling && !tagging.contains(papers[index].name)
+    }
+
+    @objc private func showPaperMenu() {
+        guard !deleting, !settling, afterSave == nil, presentedViewController == nil else { return }
+        leaveAfterSaving { [weak self] in
+            guard let self else { return }
+            self.drawing?.isEnabled = true
+            self.refreshInkButtons()
+            self.presentPaperMenu()
+        }
+    }
+
+    private func presentPaperMenu() {
+        let all = folderPapers?() ?? papers
+        let picker = PaperPickerController(folder: folder, papers: all, current: papers[index].name)
+        picker.onPick = { [weak self] name in self?.jump(to: name, in: all) }
+        picker.onLibrary = { [weak self] in self?.returnToLibrary() }
+        let navigation = UINavigationController(rootViewController: picker)
+        navigation.modalPresentationStyle = .popover
+        navigation.preferredContentSize = CGSize(width: 420, height: 500)
+        navigation.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
+        present(navigation, animated: true)
+    }
+
+    private func jump(to name: String, in all: [PaperEntry]) {
+        guard !deleting, !settling, afterSave == nil, name != papers[index].name else { return }
+        let currentListIndex = papers.firstIndex { $0.name == name }
+        guard let target = currentListIndex ?? all.firstIndex(where: { $0.name == name }) else { return }
+        leaveAfterSaving { [weak self] in
+            guard let self else { return }
+            self.savePosition()
+            self.leaveCurrentPane()
+            if currentListIndex == nil {
+                // Jumping outside a filtered reading list restores the full folder's swipe order.
+                for pane in self.panes.values {
+                    pane.cancel()
+                    pane.removeFromSuperview()
+                }
+                self.panes.removeAll()
+                self.papers = all
+            }
+            self.index = target
+            self.updateWindow()
+        }
+    }
+
+    private func leaveCurrentPane() {
+        let changed = revision > 0
+        detachInk()
+        if changed {
+            // A later visit must start from the bytes now in the source file.
+            panes.removeValue(forKey: index)?.removeFromSuperview()
+        }
     }
     @objc private func deleteCurrentPaper() {
         guard !deleting, !settling, afterSave == nil else { return }
@@ -201,17 +257,21 @@ final class ReaderController: UIViewController, UIGestureRecognizerDelegate {
     @objc private func toggleTag() {
         let name = papers[index].name
         guard tagging.insert(name).inserted else { return }
-        let enabled = !folder.tags.contains(name)
+        let enabled = !folder.isRed(name)
         updateControls()
         Folder.metadataQueue.async { [folder, didChangeTags, weak self] in
             let result = Result { try FinderTags.setRed(enabled, at: folder.url.appendingPathComponent(name)) }
             DispatchQueue.main.async {
-                if case .success = result {
-                    if enabled { folder.tags.insert(name) } else { folder.tags.remove(name) }
+                if case .success(let tags) = result {
+                    folder.tagsByFilename[name] = tags.isEmpty ? nil : tags
                     didChangeTags?()
                 }
                 guard let self else { return }
                 self.tagging.remove(name)
+                if let navigation = self.presentedViewController as? UINavigationController,
+                   let picker = navigation.topViewController as? PaperPickerController {
+                    picker.tableView.reloadData()
+                }
                 self.updateControls()
                 if case .failure(let error) = result {
                     let alert = UIAlertController(title: "Couldn’t update the Finder tag", message: name + "\n" + error.localizedDescription, preferredStyle: .alert)
@@ -269,14 +329,7 @@ final class ReaderController: UIViewController, UIGestureRecognizerDelegate {
             self.drag = -CGFloat(delta) * self.canvas.bounds.width
             self.layoutPanes()
         } completion: { _ in
-            if delta != 0 {
-                let changed = self.revision > 0
-                self.detachInk()
-                if changed {
-                    // A later visit must start from the bytes now in the source file.
-                    self.panes.removeValue(forKey: self.index)?.removeFromSuperview()
-                }
-            }
+            if delta != 0 { self.leaveCurrentPane() }
             self.index += delta
             self.drag = 0
             self.settling = false
